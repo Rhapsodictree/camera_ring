@@ -11,24 +11,16 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityEvent;
 
-/**
- * Leica Leitzphone camera ring -> media controls.
- * Outside the camera the ring only reports "moved" (no direction), so:
- *   twist (small steps)          -> next track
- *   flick (one big jump, 0x3c)   -> play / pause
- * While the camera app is in front, the service lets go of the ring so zoom works normally.
- */
+/** DIAGNOSTIC BUILD: always listens (even in camera) and logs everything. */
 public class RingService extends AccessibilityService {
     private static final String TAG = "RingCtl";
-    private static final String CAMERA_PKG = "com.android.camera";
-    private static final long BURST_END_MS = 400;   // quiet time that ends a twist/flick
-    private static final float FLICK_RATIO = 4f;    // flick value is ~10x a normal step
+    private static final long BURST_END_MS = 400;
+    private static final float FLICK_RATIO = 4f;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private AudioManager audio;
-    private boolean listening = false;
     private boolean burst = false, flick = false;
-    private float stepSize = 0f; // smallest positive value seen = one normal click
+    private float stepSize = 0f;
 
     private final Runnable fire = () -> {
         if (burst) {
@@ -44,42 +36,33 @@ public class RingService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         audio = getSystemService(AudioManager.class);
-        setListening(true);
-    }
-
-    private void setListening(boolean on) {
-        if (on == listening) return;
         AccessibilityServiceInfo info = getServiceInfo();
-        if (info == null) return;
-        int src = on ? InputDevice.SOURCE_ROTARY_ENCODER : 0;
-        info.setMotionEventSources(src);
-        // Android 15+: observe instead of swallowing, so the system still sees the ring.
+        if (info == null) { Log.d(TAG, "serviceInfo null"); return; }
+        info.setMotionEventSources(InputDevice.SOURCE_ROTARY_ENCODER);
         try {
             AccessibilityServiceInfo.class
                     .getMethod("setObservedMotionEventSources", int.class)
-                    .invoke(info, src);
-        } catch (Throwable ignored) { }
+                    .invoke(info, InputDevice.SOURCE_ROTARY_ENCODER);
+            Log.d(TAG, "observed sources set");
+        } catch (Throwable t) {
+            Log.d(TAG, "observed sources FAILED: " + t + " / " + t.getCause());
+        }
         setServiceInfo(info);
-        listening = on;
-        Log.d(TAG, "listening=" + on);
+        AccessibilityServiceInfo after = getServiceInfo();
+        Log.d(TAG, "motionEventSources now = " + (after == null ? "null" : after.getMotionEventSources()));
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        CharSequence pkg = event.getPackageName();
-        if (pkg == null) return;
-        String p = pkg.toString();
-        if (p.equals("com.android.systemui")) return; // shade/volume popups don't change the app
-        setListening(!p.equals(CAMERA_PKG));
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getPackageName() != null)
+            Log.d(TAG, "foreground = " + event.getPackageName());
     }
 
     @Override
     public void onMotionEvent(MotionEvent e) {
-        if (!listening) return;
         float v = e.getAxisValue(MotionEvent.AXIS_SCROLL);
-        Log.d(TAG, "scroll=" + v);
-        if (v <= 0f) return; // idle mode only sends positive values
+        Log.d(TAG, "scroll=" + v + " source=0x" + Integer.toHexString(e.getSource()));
+        if (v <= 0f) return;
         if (stepSize == 0f || v < stepSize) stepSize = v;
         burst = true;
         if (v >= stepSize * FLICK_RATIO) flick = true;
