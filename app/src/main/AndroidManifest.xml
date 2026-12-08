@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:label="Ring Control"
+        android:icon="@android:drawable/ic_media_play"
+        android:allowBackup="false">
+        <service
+            android:name=".RingService"
+            android:exported="true"
+            android:label="Leica ring → media controls"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ring_service" />
+        </service>
+    </application>
+</manifest>

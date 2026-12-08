@@ -1,0 +1,3 @@
+<resources>
+    <string name="desc">Twist the camera ring for next track, flick it back-and-forth for play/pause. Only reads the camera ring and which app is open (to stay out of the camera app). Reads no screen content.</string>
+</resources>
